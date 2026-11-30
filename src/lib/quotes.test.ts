@@ -10,5 +10,6 @@ describe('quote calculations and client exports', () => {
  it('omits internal notes and client revenue from proposal', () => { const html=proposalHtml(quote); expect(html).not.toContain('PRIVATE NOTES');expect(html).not.toContain('PRIVATE REVENUE');expect(html).toContain('$97.00/month'); });
  it('escapes client names and service scope instead of executing client content', () => { const html=proposalHtml({...quote,client_name:'<script>alert(1)</script>',line_items:[{description:'<img src=x onerror=alert(1)>',amount:10,scope:'<script>bad</script>'}]});expect(html).not.toContain('<script>');expect(html).not.toContain('<img src=x');expect(html).toContain('&lt;script&gt;'); });
  it('honors the full expiry calendar day', () => {expect(isExpired(quote,new Date(2027,0,15,23,59))).toBe(false);expect(isExpired(quote,new Date(2027,0,16))).toBe(true);});
+ it('embeds the approved full-color logo for offline downloads', () => { const html=proposalHtml(quote);expect(html).toContain('data:image/png;base64,');expect(html).toContain('class="letterhead"'); });
  it('uses saved business information in client documents', () => { const html=proposalHtml(quote,{business_name:'ANAMECHI Marketing, LLC',email:'approved@example.test'});expect(html).toContain('ANAMECHI Marketing, LLC');expect(html).toContain('approved@example.test');});
 });
