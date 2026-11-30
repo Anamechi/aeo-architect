@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   FileText,
@@ -23,7 +23,8 @@ import {
   Globe,
   ClipboardCheck,
   Calculator,
-  MailCheck
+  MailCheck,
+  ChevronDown
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -94,8 +95,8 @@ const sections = [
   },
 ];
 
-export default function AdminSidebar() {
-  const { signOut, isSuperAdmin } = useAuth();
+export function AdminSidebarContent({ isSuperAdmin, signOut }: { isSuperAdmin: boolean; signOut: () => void }) {
+  const { pathname } = useLocation();
 
   return (
     <div className="flex h-full flex-col bg-card border-r border-border">
@@ -108,49 +109,26 @@ export default function AdminSidebar() {
         <h2 className="text-xl font-bold text-foreground">ANAMECHI Admin</h2>
       </div>
       
-      <nav className="flex-1 space-y-4 p-4 overflow-y-auto">
-        {isSuperAdmin && <div>
-          <p className="px-3 mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Super Admin</p>
-          <NavLink to="/admin/email-review" className={({isActive}) => `flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md ${isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}>
-            <MailCheck className="h-4 w-4" />Email Review
-          </NavLink>
-        </div>}
-        {sections.map(section => (
-          <div key={section.label}>
-            <p className="px-3 mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{section.label}</p>
-            <div className="space-y-0.5">
+      <nav aria-label="Admin navigation" className="flex-1 space-y-2 p-3 overflow-y-auto">
+        {(isSuperAdmin ? [{ label: 'Super Admin', items: [{ name: 'Email Review', href: '/admin/email-review', icon: MailCheck }] }, ...sections] : sections).map(section => (
+          <details key={section.label} className="admin-nav-group" open={section.items.some(item => item.href === pathname) || undefined}>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-md px-3 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              {section.label}<ChevronDown className="admin-nav-chevron h-4 w-4 shrink-0" aria-hidden="true" />
+            </summary>
+            <div className="space-y-0.5 pb-2 pl-2">
               {section.items.map(item => (
-                (item as any).external ? (
-                  <a
-                    key={item.name}
-                    href={item.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md transition-colors text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                  >
-                    <item.icon className="h-4 w-4" />
-                    {item.name}
+                'external' in item && item.external ? (
+                  <a key={item.name} href={item.href} target="_blank" rel="noreferrer" className="flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md transition-colors text-muted-foreground hover:bg-secondary hover:text-foreground">
+                    <item.icon className="h-4 w-4 shrink-0" />{item.name}
                   </a>
                 ) : (
-                  <NavLink
-                    key={item.name}
-                    to={item.href}
-                    end={item.href === '/admin'}
-                    className={({ isActive }) =>
-                      `flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                        isActive
-                          ? 'bg-primary text-primary-foreground'
-                          : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-                      }`
-                    }
-                  >
-                    <item.icon className="h-4 w-4" />
-                    {item.name}
+                  <NavLink key={item.name} to={item.href} end={item.href === '/admin'} className={({ isActive }) => `flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-md transition-colors ${isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}`}>
+                    <item.icon className="h-4 w-4 shrink-0" />{item.name}
                   </NavLink>
                 )
               ))}
             </div>
-          </div>
+          </details>
         ))}
       </nav>
 
@@ -166,4 +144,9 @@ export default function AdminSidebar() {
       </div>
     </div>
   );
+}
+
+export default function AdminSidebar() {
+  const { signOut, isSuperAdmin } = useAuth();
+  return <AdminSidebarContent isSuperAdmin={isSuperAdmin} signOut={signOut} />;
 }
