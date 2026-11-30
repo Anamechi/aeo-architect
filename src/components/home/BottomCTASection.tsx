@@ -7,7 +7,7 @@ export const BottomCTASection = () => {
   return (
     <section className="py-20">
       <div className="container mx-auto px-4">
-        <Card className="border-border bg-card">
+        <Card className="brand-close-card border-border bg-card">
           <CardContent className="p-12 text-center">
             <h2 className="text-3xl font-bold text-foreground mb-4 md:text-4xl">
               Ready to stop being the bottleneck?

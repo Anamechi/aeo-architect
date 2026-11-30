@@ -64,7 +64,7 @@ const SystemCard = ({ system }: { system: System }) => {
 
   return (
     <article
-      className="group relative flex min-h-[340px] items-end overflow-hidden rounded-[26px] bg-white shadow-[0_6px_32px_hsl(245_66%_38%/.10)] transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_18px_54px_hsl(245_66%_38%/.22)]"
+      className="brand-system-card group relative flex min-h-[340px] items-end overflow-hidden rounded-[26px] bg-white shadow-[0_6px_32px_hsl(245_66%_38%/.10)] transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_18px_54px_hsl(245_66%_38%/.22)]"
       onMouseEnter={start}
       onMouseLeave={stop}
       onFocus={start}
@@ -100,7 +100,7 @@ const SystemCard = ({ system }: { system: System }) => {
             >
               {p.text}
               {p.chip && (
-                <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-[hsl(var(--teal))] px-3 py-0.5 align-[1px] text-[.72rem] font-bold uppercase tracking-[.06em] text-white">
+                <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-[hsl(var(--green))]/15 px-3 py-0.5 align-[1px] text-[.72rem] font-bold uppercase tracking-[.06em] text-[hsl(var(--green-ink))] group-hover:bg-[hsl(var(--green))] group-hover:text-[hsl(var(--indigo-deep))]">
                   {p.chip}
                 </span>
               )}

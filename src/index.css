@@ -9,7 +9,7 @@ All colors MUST be HSL.
 @layer base {
   :root {
     /* ANAMECHI brand system: indigo canvas, pale blue + white light,
-       teal action, green reserved for rare high-value accents. */
+       teal action, orange emphasis, green benefit accents. */
     --background: 0 0% 100%;
     --foreground: 245 66% 26%;
 
@@ -50,7 +50,10 @@ All colors MUST be HSL.
     --indigo-deep: 246 70% 27%;
     --pale: 215 90% 96%;
     --teal: 179 100% 35%;
-    --green: 118 31% 50%;
+    --green: 117.750 31.496% 50.196%;
+    --orange: 17.684 80.508% 53.725%;
+    --orange-ink: 17.684 80.508% 34%;
+    --green-ink: 117.750 31.496% 29%;
 
     /* Gradients */
     --gradient-primary: linear-gradient(135deg, hsl(179 100% 35%) 0%, hsl(179 100% 29%) 100%);

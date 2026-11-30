@@ -27,7 +27,7 @@ export const HowWeWorkSection = () => {
         </div>
         <div>
           {ITEMS.map((item) => (
-            <div key={item.title} className="mb-11">
+            <div key={item.title} className="brand-principle mb-11">
               <h3 className="mb-2.5 text-[clamp(1.25rem,2vw,1.6rem)] font-bold text-[hsl(var(--indigo))]">{item.title}</h3>
               <p className="max-w-[56ch] text-[clamp(1rem,1.45vw,1.15rem)] text-[hsl(var(--indigo))]/80">{item.body}</p>
             </div>

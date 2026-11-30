@@ -1,0 +1,27 @@
+/* Small brand accents only. Keep public layout, typography and teal actions. */
+.anamechi-public > header { border-bottom: 2px solid hsl(var(--orange) / .8); }
+.anamechi-public > footer { border-top: 3px solid hsl(var(--green) / .7); }
+.anamechi-public .brand-hero-rule {
+  display: block;
+  width: 4rem;
+  height: 3px;
+  margin-top: 1.5rem;
+  border-radius: 999px;
+  background: hsl(var(--orange));
+}
+.anamechi-public #systems > div:first-child::before,
+.anamechi-public #how-we-work > div:first-child > div:first-child::before {
+  content: "";
+  display: block;
+  width: 3rem;
+  height: 3px;
+  margin: 0 auto 1.25rem;
+  border-radius: 999px;
+  background: hsl(var(--orange));
+}
+.anamechi-public .brand-system-card { border-top: 3px solid hsl(var(--orange) / .7); }
+.anamechi-public .brand-principle { border-left: 3px solid hsl(var(--green) / .7); padding-left: 1.25rem; }
+.anamechi-public .brand-close-card { border-top: 3px solid hsl(var(--orange)); }
+@media (min-width: 768px) {
+  .anamechi-public #how-we-work > div:first-child > div:first-child::before { margin-left: 0; }
+}

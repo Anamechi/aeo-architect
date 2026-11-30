@@ -110,9 +110,10 @@ export const CinematicHero = () => {
             ANAMECHI
             <span className="sr-only"> Marketing, done-for-you AI and marketing systems for service-based business owners</span>
           </h1>
+          <span className="brand-hero-rule" aria-hidden="true" />
           <p className="mt-[3vh] min-h-[1.6em] text-[clamp(1.05rem,2.4vw,1.9rem)] text-[hsl(var(--pale))]">
             <span>{typed}</span>
-            <span className="ml-1 inline-block h-[1.05em] w-[2px] animate-pulse bg-[hsl(var(--teal))] align-text-bottom" aria-hidden="true" />
+            <span className="ml-1 inline-block h-[1.05em] w-[2px] animate-pulse bg-[hsl(var(--orange))] align-text-bottom" aria-hidden="true" />
             <span className="sr-only">{TAGLINE}</span>
           </p>
         </div>
