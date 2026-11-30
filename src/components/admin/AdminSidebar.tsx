@@ -101,9 +101,9 @@ export default function AdminSidebar() {
     <div className="flex h-full flex-col bg-card border-r border-border">
       <div className="flex h-16 items-center border-b border-border px-6">
         <img 
-          src="/anamechi-logo.svg"
+          src="/media/logo.png"
           alt="ANAMECHI Logo"
-          className="h-6 w-6 mr-2"
+          className="h-9 w-9 mr-3"
         />
         <h2 className="text-xl font-bold text-foreground">ANAMECHI Admin</h2>
       </div>

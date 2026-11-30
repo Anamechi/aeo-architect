@@ -1,0 +1,38 @@
+/* ANAMECHI Marketing artifact palette. Scoped to admin, including Radix portals. */
+body.anamechi-admin-theme {
+  --background: 214.737 90.476% 95.882%;
+  --foreground: 242.857 56.757% 14.510%;
+  --card: 0 0% 100%; --card-foreground: var(--foreground);
+  --popover: 0 0% 100%; --popover-foreground: var(--foreground);
+  --primary: 245.116 66.154% 38.235%; --primary-foreground: 0 0% 100%;
+  --primary-hover: 245 67% 31%;
+  --secondary: 247 72% 93%; --secondary-foreground: 245.116 66.154% 38.235%;
+  --muted: 218 80% 92%; --muted-foreground: 242 20% 36%;
+  --accent: 178.994 100% 35.098%; --accent-foreground: 240 62% 10%;
+  --success: 117.750 31.496% 50.196%; --success-foreground: 120 40% 18%;
+  --destructive: 4 67% 39%; --destructive-foreground: 0 0% 100%;
+  --border: 222 51% 85%; --input: 222 35% 69%; --ring: 245.116 66.154% 38.235%;
+  --orange: 17.684 80.508% 53.725%; --orange-soft: #FCE6DB; --orange-text: #A63D14;
+  --radius: 0.625rem;
+  --gradient-primary: linear-gradient(135deg,#2C21A2,#231A85);
+  --gradient-accent: linear-gradient(135deg,#00B3B0,#009C99);
+  --gradient-subtle: linear-gradient(180deg,#FFFFFF,#EBF3FE);
+}
+.anamechi-admin {font-family:Barlow,system-ui,sans-serif;}
+.admin-brand-bar {height:4px;flex-shrink:0;background:linear-gradient(90deg,#2C21A2 0 40%,#00B3B0 40% 65%,#5BA858 65% 80%,#E8622A 80% 100%);}
+.admin-eyebrow {font-size:11px;font-weight:700;letter-spacing:.12em;color:#A63D14;margin-bottom:6px;}
+.admin-sidebar > div {width:100%;background:#0C0B26;border-color:#34306E;color:#EDEBFF;}
+.admin-sidebar h2 {color:#EDEBFF;font-size:17px;}
+.admin-sidebar nav p {color:#aaa6d4;font-size:10px;letter-spacing:.13em;}
+.admin-sidebar nav a {color:#c6c2e7;border-radius:10px;min-height:40px;}
+.admin-sidebar nav a:hover {background:#25216B;color:#fff;}
+.admin-sidebar nav a[aria-current="page"] {background:#2C21A2;color:#fff;box-shadow:inset 3px 0 #E8622A;}
+.admin-sidebar .border-b,.admin-sidebar .border-t {border-color:#34306E;}
+.admin-sidebar button {color:#c6c2e7;}
+.admin-sidebar button:hover {background:#25216B;color:#fff;}
+.anamechi-admin main [data-state] {scroll-margin-top:24px;}
+.anamechi-admin main .bg-card {border-radius:16px;box-shadow:0 1px 2px rgba(18,16,58,.05);}
+.anamechi-admin-theme :focus-visible {outline:2px solid #00B3B0;outline-offset:3px;}
+.anamechi-admin-theme [role="dialog"] {border-radius:16px;}
+.anamechi-admin-theme input,.anamechi-admin-theme textarea,.anamechi-admin-theme select {color:#12103A;}
+@media(prefers-reduced-motion:reduce){.anamechi-admin-theme *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;}}
