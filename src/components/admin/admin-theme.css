@@ -36,3 +36,9 @@ body.anamechi-admin-theme {
 .anamechi-admin-theme [role="dialog"] {border-radius:16px;}
 .anamechi-admin-theme input,.anamechi-admin-theme textarea,.anamechi-admin-theme select {color:#12103A;}
 @media(prefers-reduced-motion:reduce){.anamechi-admin-theme *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+
+.admin-metric-icon {display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:12px;border:1px solid currentColor;}
+.metric-icon-teal {color:#00716F;background:#D6F4F3;border-color:#00B3B033;}
+.metric-icon-green {color:#2E6A2C;background:#E2F2E1;border-color:#5BA85833;}
+.metric-icon-indigo {color:#2C21A2;background:#E3E0FA;border-color:#2C21A233;}
+.metric-icon-orange {color:#A63D14;background:#FCE6DB;border-color:#E8622A33;}

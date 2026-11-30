@@ -11,7 +11,7 @@ interface System {
   name: string;
   tagline: string;
   processes: Process[];
-  crop: string; // object-position for the shared showreel clip
+  video: string; // dedicated decorative animation for this system
 }
 
 const SYSTEMS: System[] = [
@@ -19,7 +19,7 @@ const SYSTEMS: System[] = [
     num: "01",
     name: "Lead generation",
     tagline: "The system that fills the pipeline.",
-    crop: "0% 0%",
+    video: "lead-generation",
     processes: [
       { text: "Content engines: social, email, and long-form publishing", chip: "Saves time" },
       { text: "Lead capture and nurture sequences that warm every inquiry" },
@@ -29,7 +29,7 @@ const SYSTEMS: System[] = [
     num: "02",
     name: "Sales",
     tagline: "The system that converts without chasing.",
-    crop: "100% 0%",
+    video: "sales",
     processes: [
       { text: "CRM pipelines that track every contact" },
       { text: "Automated follow-up, so nothing slips through", chip: "Saves money" },
@@ -39,7 +39,7 @@ const SYSTEMS: System[] = [
     num: "03",
     name: "Delivery",
     tagline: "The system that welcomes and serves every client.",
-    crop: "0% 100%",
+    video: "delivery",
     processes: [
       { text: "AI-powered client onboarding and intake, no manual handoffs", chip: "Saves time" },
     ],
@@ -48,7 +48,7 @@ const SYSTEMS: System[] = [
     num: "04",
     name: "Retention",
     tagline: "The system that keeps clients and compounds revenue.",
-    crop: "100% 100%",
+    video: "retention",
     processes: [
       { text: "Reporting dashboards that show what the engine is producing" },
       { text: "Revenue visibility, so decisions come from numbers", chip: "Saves money" },
@@ -59,12 +59,13 @@ const SYSTEMS: System[] = [
 const SystemCard = ({ system }: { system: System }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  const start = () => { videoRef.current?.play().catch(() => { /* hover preview is best-effort */ }); };
+  const start = () => { if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return; videoRef.current?.play().catch(() => { /* hover preview is best-effort */ }); };
   const stop = () => videoRef.current?.pause();
 
   return (
     <article
       className="brand-system-card group relative flex min-h-[340px] items-end overflow-hidden rounded-[26px] bg-white shadow-[0_6px_32px_hsl(245_66%_38%/.10)] transition-all duration-300 hover:-translate-y-1.5 hover:shadow-[0_18px_54px_hsl(245_66%_38%/.22)]"
+      tabIndex={0}
       onMouseEnter={start}
       onMouseLeave={stop}
       onFocus={start}
@@ -72,35 +73,35 @@ const SystemCard = ({ system }: { system: System }) => {
     >
       <video
         ref={videoRef}
-        className="absolute inset-0 h-full w-full scale-[1.9] object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100"
-        style={{ objectPosition: system.crop }}
+        className="absolute inset-0 h-full w-full object-cover opacity-40 transition-opacity duration-500 group-hover:opacity-100 group-focus-within:opacity-100"
+        poster={`/media/systems/${system.video}.jpg`}
         muted
         loop
         playsInline
         preload="metadata"
         aria-hidden="true"
       >
-        <source src="/media/system.mp4" type="video/mp4" />
+        <source src={`/media/systems/${system.video}.mp4`} type="video/mp4" />
       </video>
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[hsl(246_70%_27%/.05)] to-[hsl(246_70%_27%/.78)] opacity-0 transition-opacity duration-500 group-hover:opacity-100" aria-hidden="true" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/30 via-white/80 to-white/95" aria-hidden="true" />
 
       <div className="relative z-10 p-7">
         <span className="mb-2 block text-[.85rem] font-bold tracking-[.3em] text-[hsl(var(--teal))]">{system.num}</span>
-        <h3 className="mb-2 text-[clamp(1.4rem,2.2vw,1.9rem)] font-bold text-[hsl(var(--indigo))] transition-colors duration-300 group-hover:text-white">
+        <h3 className="mb-2 text-[clamp(1.4rem,2.2vw,1.9rem)] font-bold text-[hsl(var(--indigo))] transition-colors duration-300">
           {system.name}
         </h3>
-        <p className="text-[1.02rem] text-[hsl(var(--indigo))]/80 transition-colors duration-300 group-hover:text-[hsl(var(--pale))]">
+        <p className="text-[1.02rem] text-[hsl(var(--indigo))]/80 transition-colors duration-300">
           {system.tagline}
         </p>
         <ul className="mt-4 space-y-2.5">
           {system.processes.map((p) => (
             <li
               key={p.text}
-              className="relative pl-[22px] text-[.96rem] text-[hsl(var(--indigo))]/85 transition-colors duration-300 group-hover:text-[hsl(var(--pale))] before:absolute before:left-0 before:top-[.55em] before:h-2 before:w-2 before:rounded-full before:bg-[hsl(var(--teal))]"
+              className="relative pl-[22px] text-[.96rem] text-[hsl(var(--indigo))]/85 transition-colors duration-300 before:absolute before:left-0 before:top-[.55em] before:h-2 before:w-2 before:rounded-full before:bg-[hsl(var(--teal))]"
             >
               {p.text}
               {p.chip && (
-                <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-[hsl(var(--green))]/15 px-3 py-0.5 align-[1px] text-[.72rem] font-bold uppercase tracking-[.06em] text-[hsl(var(--green-ink))] group-hover:bg-[hsl(var(--green))] group-hover:text-[hsl(var(--indigo-deep))]">
+                <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-[hsl(var(--green))]/15 px-3 py-0.5 align-[1px] text-[.72rem] font-bold uppercase tracking-[.06em] text-[hsl(var(--green-ink))] group-hover:bg-[hsl(var(--green))] group-focus-within:bg-[hsl(var(--green))] group-hover:text-[hsl(var(--indigo-deep))] group-focus-within:text-[hsl(var(--indigo-deep))]">
                   {p.chip}
                 </span>
               )}

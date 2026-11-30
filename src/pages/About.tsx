@@ -87,11 +87,11 @@ const About = () => {
                 <div className="rounded-lg bg-gradient-primary p-6 text-primary-foreground">
                   <h3 className="mb-2 text-xl font-semibold">Credentials & Experience</h3>
                   <ul className="space-y-2 text-sm">
+                    <li>• Certified Artificial Intelligence Consultant</li>
                     <li>• EdD in Educational Leadership</li>
-                    <li>• 15+ years in marketing</li>
-                    <li>• GoHighLevel Expert</li>
-                    <li>• Published author on AEO strategies</li>
-                    <li>• Featured speaker at marketing conferences</li>
+                    <li>• Master of Business Administration (MBA)</li>
+                    <li>• Author of Systems Before Scale™</li>
+                    <li>• Business strategist, systems architect, and speaker</li>
                   </ul>
                 </div>
                 <div className="rounded-lg bg-accent/10 p-6 border border-accent/20">

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { FileText, MessageSquare, Users, Mail } from 'lucide-react';
+import { BookOpenText, MessagesSquare, UsersRound, UserRoundPlus, CalendarRange } from 'lucide-react';
 import { format, subDays, startOfDay, endOfDay } from 'date-fns';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
@@ -71,11 +71,11 @@ export default function Dashboard() {
   };
 
   const metrics = [
-    { name: 'Leads Today', value: stats.leadsToday, icon: Mail, color: 'text-emerald-600' },
-    { name: 'Leads This Week', value: stats.leadsThisWeek, icon: Mail, color: 'text-teal-600' },
-    { name: 'Blog Posts', value: stats.blogPosts, icon: FileText, color: 'text-blue-600' },
-    { name: 'QA Articles', value: stats.qaArticles, icon: MessageSquare, color: 'text-green-600' },
-    { name: 'Authors', value: stats.authors, icon: Users, color: 'text-purple-600' },
+    { name: 'Leads Today', value: stats.leadsToday, icon: UserRoundPlus, color: 'metric-icon-teal' },
+    { name: 'Leads This Week', value: stats.leadsThisWeek, icon: CalendarRange, color: 'metric-icon-green' },
+    { name: 'Blog Posts', value: stats.blogPosts, icon: BookOpenText, color: 'metric-icon-indigo' },
+    { name: 'QA Articles', value: stats.qaArticles, icon: MessagesSquare, color: 'metric-icon-orange' },
+    { name: 'Authors', value: stats.authors, icon: UsersRound, color: 'metric-icon-indigo' },
   ];
 
   return (
@@ -93,7 +93,7 @@ export default function Dashboard() {
           <Card key={metric.name}>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">{metric.name}</CardTitle>
-              <metric.icon className={`h-4 w-4 ${metric.color}`} />
+              <span className={`admin-metric-icon ${metric.color}`} aria-hidden="true"><metric.icon className="h-5 w-5" strokeWidth={1.75} /></span>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metric.value}</div>
