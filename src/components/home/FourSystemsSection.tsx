@@ -74,7 +74,7 @@ const SystemCard = ({ system }: { system: System }) => {
     >
       <video
         ref={videoRef}
-        className="absolute inset-0 h-full w-full object-cover opacity-40 transition-opacity duration-500 group-hover:opacity-100 group-focus-within:opacity-100"
+        className="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100 group-focus-within:opacity-100"
         poster={`/media/systems/${media}.jpg`}
         muted
         loop
@@ -84,21 +84,21 @@ const SystemCard = ({ system }: { system: System }) => {
       >
         <source src={`/media/systems/${media}.mp4`} type="video/mp4" />
       </video>
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/30 via-white/80 to-white/95" aria-hidden="true" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-black/40 to-black/85 opacity-0 transition-opacity duration-500 group-hover:opacity-100 group-focus-within:opacity-100" aria-hidden="true" />
 
       <div className="relative z-10 p-7">
-        <span className="mb-2 block text-[.85rem] font-bold tracking-[.3em] text-[hsl(var(--teal))]">{system.num}</span>
-        <h3 className="mb-2 text-[clamp(1.4rem,2.2vw,1.9rem)] font-bold text-[hsl(var(--indigo))] transition-colors duration-300">
+        <span className="mb-2 block text-[.85rem] font-bold tracking-[.3em] text-[hsl(var(--teal))] transition-colors duration-300 group-hover:text-white group-focus-within:text-white">{system.num}</span>
+        <h3 className="mb-2 text-[clamp(1.4rem,2.2vw,1.9rem)] font-bold text-[hsl(var(--indigo))] transition-colors duration-300 group-hover:text-white group-focus-within:text-white">
           {system.name}
         </h3>
-        <p className="text-[1.02rem] text-[hsl(var(--indigo))]/80 transition-colors duration-300">
+        <p className="text-[1.02rem] text-[hsl(var(--indigo))]/80 transition-colors duration-300 group-hover:text-white group-focus-within:text-white">
           {system.tagline}
         </p>
         <ul className="mt-4 space-y-2.5">
           {system.processes.map((p) => (
             <li
               key={p.text}
-              className="relative pl-[22px] text-[.96rem] text-[hsl(var(--indigo))]/85 transition-colors duration-300 before:absolute before:left-0 before:top-[.55em] before:h-2 before:w-2 before:rounded-full before:bg-[hsl(var(--teal))]"
+              className="relative pl-[22px] text-[.96rem] text-[hsl(var(--indigo))]/85 transition-colors duration-300 group-hover:text-white group-focus-within:text-white before:absolute before:left-0 before:top-[.55em] before:h-2 before:w-2 before:rounded-full before:bg-[hsl(var(--teal))] group-hover:before:bg-white group-focus-within:before:bg-white"
             >
               {p.text}
               {p.chip && (
