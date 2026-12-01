@@ -57,6 +57,7 @@ const SYSTEMS: System[] = [
 ];
 
 const SystemCard = ({ system }: { system: System }) => {
+  const media = system.video === "delivery" ? "stock-preview/delivery" : `people-preview/${system.video}`;
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const start = () => { if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return; videoRef.current?.play().catch(() => { /* hover preview is best-effort */ }); };
@@ -74,14 +75,14 @@ const SystemCard = ({ system }: { system: System }) => {
       <video
         ref={videoRef}
         className="absolute inset-0 h-full w-full object-cover opacity-40 transition-opacity duration-500 group-hover:opacity-100 group-focus-within:opacity-100"
-        poster={`/media/systems/${system.video}.jpg`}
+        poster={`/media/systems/${media}.jpg`}
         muted
         loop
         playsInline
         preload="metadata"
         aria-hidden="true"
       >
-        <source src={`/media/systems/${system.video}.mp4`} type="video/mp4" />
+        <source src={`/media/systems/${media}.mp4`} type="video/mp4" />
       </video>
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/30 via-white/80 to-white/95" aria-hidden="true" />
 
