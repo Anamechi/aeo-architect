@@ -21,12 +21,46 @@ const PROMPTS = [
   `A magnifying glass scanning a simple business dashboard and revealing a highlighted hidden leak, symbolizing a diagnostic scan. ${BRAND}`,
 ];
 
+// Image generation runs directly on Google's Gemini API (no Lovable gateway).
+// Tries the newest image model first and falls back when a model is not available on this key.
+const GEMINI_IMAGE_MODELS = ['gemini-3.1-flash-image', 'gemini-3.1-flash-image-preview', 'gemini-2.5-flash-image'];
+async function geminiImage(apiKey: string, prompt: string): Promise<{ dataUri: string | null; status: number; error?: string }> {
+  let lastStatus = 0;
+  let lastError = '';
+  for (const model of GEMINI_IMAGE_MODELS) {
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+      }),
+    });
+    lastStatus = resp.status;
+    if (!resp.ok) {
+      lastError = (await resp.text()).slice(0, 900);
+      console.error('Gemini image error:', model, resp.status, lastError);
+      if (resp.status === 404 || resp.status === 400 || resp.status === 429) continue; // model not available or out of quota here, try the next one
+      return { dataUri: null, status: resp.status, error: lastError };
+    }
+    const data = await resp.json();
+    const parts = data.candidates?.[0]?.content?.parts ?? [];
+    const hit = parts.find((p: any) => p.inlineData?.data || p.inline_data?.data);
+    const inline = hit?.inlineData ?? hit?.inline_data;
+    if (inline?.data) {
+      return { dataUri: `data:${inline.mimeType ?? inline.mime_type ?? 'image/png'};base64,${inline.data}`, status: 200 };
+    }
+    lastError = 'no image in response';
+  }
+  return { dataUri: null, status: lastStatus || 500, error: lastError };
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
-    const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
-    if (!LOVABLE_API_KEY) throw new Error('LOVABLE_API_KEY not configured');
+    const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY');
+    if (!GEMINI_API_KEY) throw new Error('GEMINI_API_KEY not configured');
 
     const supa = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
@@ -40,21 +74,12 @@ serve(async (req) => {
 
     for (let i = 0; i < PROMPTS.length; i++) {
       try {
-        const resp = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${LOVABLE_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: 'google/gemini-2.5-flash-image-preview',
-            messages: [{ role: 'user', content: PROMPTS[i] }],
-            modalities: ['image', 'text'],
-          }),
-        });
-        if (!resp.ok) {
-          results.push({ index: i, url: null, error: `gateway ${resp.status}` });
+        const generated = await geminiImage(GEMINI_API_KEY, PROMPTS[i]);
+        if (!generated.dataUri && generated.status !== 200) {
+          results.push({ index: i, url: null, error: `image api ${generated.status}` });
           continue;
         }
-        const data = await resp.json();
-        const dataUri: string | undefined = data.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+        const dataUri: string | undefined = generated.dataUri ?? undefined;
         if (!dataUri || !dataUri.includes(',')) {
           results.push({ index: i, url: null, error: 'no image' });
           continue;

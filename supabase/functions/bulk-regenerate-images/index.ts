@@ -35,6 +35,40 @@ async function hostImage(supa: any, dataUri: string, key: string): Promise<strin
 // real people, real objects, natural light, magazine feel, nothing that looks AI made.
 const EDITORIAL_STYLE = 'Shot like a feature in a business magazine: real people and real objects in a real workplace, natural window light, candid and unposed, shallow depth of field, true to life skin texture and color, slightly imperfect and human. When people appear they are predominantly people of color. No text, no words, no logos, no illustration, no 3D render, no gradients, no glossy or plastic look, no futuristic glow.';
 
+// Image generation runs directly on Google's Gemini API (no Lovable gateway).
+// Tries the newest image model first and falls back when a model is not available on this key.
+const GEMINI_IMAGE_MODELS = ['gemini-3.1-flash-image', 'gemini-3.1-flash-image-preview', 'gemini-2.5-flash-image'];
+async function geminiImage(apiKey: string, prompt: string): Promise<{ dataUri: string | null; status: number; error?: string }> {
+  let lastStatus = 0;
+  let lastError = '';
+  for (const model of GEMINI_IMAGE_MODELS) {
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+      }),
+    });
+    lastStatus = resp.status;
+    if (!resp.ok) {
+      lastError = (await resp.text()).slice(0, 900);
+      console.error('Gemini image error:', model, resp.status, lastError);
+      if (resp.status === 404 || resp.status === 400 || resp.status === 429) continue; // model not available or out of quota here, try the next one
+      return { dataUri: null, status: resp.status, error: lastError };
+    }
+    const data = await resp.json();
+    const parts = data.candidates?.[0]?.content?.parts ?? [];
+    const hit = parts.find((p: any) => p.inlineData?.data || p.inline_data?.data);
+    const inline = hit?.inlineData ?? hit?.inline_data;
+    if (inline?.data) {
+      return { dataUri: `data:${inline.mimeType ?? inline.mime_type ?? 'image/png'};base64,${inline.data}`, status: 200 };
+    }
+    lastError = 'no image in response';
+  }
+  return { dataUri: null, status: lastStatus || 500, error: lastError };
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -52,9 +86,9 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     );
 
-    const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
-    if (!LOVABLE_API_KEY) {
-      throw new Error('LOVABLE_API_KEY not configured');
+    const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY');
+    if (!GEMINI_API_KEY) {
+      throw new Error('GEMINI_API_KEY not configured');
     }
 
     const results = [];
@@ -86,53 +120,24 @@ serve(async (req) => {
 
 Context: ${post.excerpt || post.category || 'Marketing and business systems for service-based business owners'}`;
 
-        console.log('Generating image with Nano Banana for:', post.title);
+        console.log('Generating image for:', post.title);
 
-        // Generate image using Nano Banana (google/gemini-2.5-flash-image-preview)
-        const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${LOVABLE_API_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model: 'google/gemini-2.5-flash-image-preview',
-            messages: [
-              {
-                role: 'user',
-                content: brandPrompt
-              }
-            ],
-            modalities: ['image', 'text']
-          }),
-        });
+        // Generate the image directly on Google's Gemini API
+        const generated = await geminiImage(GEMINI_API_KEY, brandPrompt);
 
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error('AI gateway error:', response.status, errorText);
-          
-          if (response.status === 429) {
-            results.push({
-              postId,
-              success: false,
-              error: 'Rate limit exceeded'
-            });
-            continue;
-          }
-          if (response.status === 402) {
-            results.push({
-              postId,
-              success: false,
-              error: 'AI credits depleted'
-            });
-            continue;
-          }
-          
-          throw new Error(`AI gateway error: ${response.status}`);
+        if (generated.status === 429) {
+          results.push({
+            postId,
+            success: false,
+            error: 'Rate limit exceeded'
+          });
+          continue;
+        }
+        if (!generated.dataUri && generated.status !== 200) {
+          throw new Error(`Image generation error: ${generated.status}`);
         }
 
-        const data = await response.json();
-        const imageUrl = data.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+        const imageUrl = generated.dataUri;
 
         if (!imageUrl) {
           console.error('No image generated for post:', postId);

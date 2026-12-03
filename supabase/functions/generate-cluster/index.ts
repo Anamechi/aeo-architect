@@ -35,13 +35,47 @@ async function hostImage(supa: any, dataUri: string, key: string): Promise<strin
 // real people, real objects, natural light, magazine feel, nothing that looks AI made.
 const EDITORIAL_STYLE = 'Shot like a feature in a business magazine: real people and real objects in a real workplace, natural window light, candid and unposed, shallow depth of field, true to life skin texture and color, slightly imperfect and human. When people appear they are predominantly people of color. No text, no words, no logos, no illustration, no 3D render, no gradients, no glossy or plastic look, no futuristic glow.';
 
+// Image generation runs directly on Google's Gemini API (no Lovable gateway).
+// Tries the newest image model first and falls back when a model is not available on this key.
+const GEMINI_IMAGE_MODELS = ['gemini-3.1-flash-image', 'gemini-3.1-flash-image-preview', 'gemini-2.5-flash-image'];
+async function geminiImage(apiKey: string, prompt: string): Promise<{ dataUri: string | null; status: number; error?: string }> {
+  let lastStatus = 0;
+  let lastError = '';
+  for (const model of GEMINI_IMAGE_MODELS) {
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+      }),
+    });
+    lastStatus = resp.status;
+    if (!resp.ok) {
+      lastError = (await resp.text()).slice(0, 900);
+      console.error('Gemini image error:', model, resp.status, lastError);
+      if (resp.status === 404 || resp.status === 400 || resp.status === 429) continue; // model not available or out of quota here, try the next one
+      return { dataUri: null, status: resp.status, error: lastError };
+    }
+    const data = await resp.json();
+    const parts = data.candidates?.[0]?.content?.parts ?? [];
+    const hit = parts.find((p: any) => p.inlineData?.data || p.inline_data?.data);
+    const inline = hit?.inlineData ?? hit?.inline_data;
+    if (inline?.data) {
+      return { dataUri: `data:${inline.mimeType ?? inline.mime_type ?? 'image/png'};base64,${inline.data}`, status: 200 };
+    }
+    lastError = 'no image in response';
+  }
+  return { dataUri: null, status: lastStatus || 500, error: lastError };
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
     const { clusterId } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
-    if (!LOVABLE_API_KEY) throw new Error('LOVABLE_API_KEY not configured');
+    const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY');
+    if (!GEMINI_API_KEY) throw new Error('GEMINI_API_KEY not configured');
 
     const supabaseClient = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
@@ -92,7 +126,7 @@ serve(async (req) => {
     const existingTitles: string[] = (existingRows || []).map((r: { title: string }) => String(r.title || '')).filter(Boolean);
     let plan: Assignment[];
     try {
-      plan = await planCluster(LOVABLE_API_KEY, masterPrompt, cluster, existingTitles);
+      plan = await planCluster(GEMINI_API_KEY, masterPrompt, cluster, existingTitles);
     } catch (planErr) {
       await supabaseClient.from('content_clusters').update({ status: 'error' }).eq('id', clusterId);
       throw planErr;
@@ -123,14 +157,14 @@ serve(async (req) => {
 
           const userPrompt = `Write article ${articleIndex} of 6. Question: ${assignment.question}\nThe title must be different from every other article title in this cluster and from existing site titles.\n\nReturn the content in this JSON format:\n{"title": "...", "slug": "...", "content": "...", "excerpt": "...", "meta_description": "...", "tags": [...], "faqs": [{"question": "...", "answer": "..."}]}`;
 
-          const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+          const response = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
             method: 'POST',
             headers: {
-              'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+              'Authorization': `Bearer ${GEMINI_API_KEY}`,
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-              model: 'google/gemini-2.5-flash',
+              model: 'gemini-3.6-flash',
               messages: [
                 { role: 'system', content: systemPrompt },
                 { role: 'user', content: userPrompt },
@@ -195,23 +229,12 @@ serve(async (req) => {
           const category = cluster.category || 'AI Marketing Systems';
           const faqs = Array.isArray(result.faqs) ? result.faqs : [];
 
-          // Best-effort featured image (gateway calls are I/O bound, so this does not hit CPU limits)
+          // Best-effort featured image (image calls are I/O bound, so this does not hit CPU limits)
           let imageUrl: string | null = null;
           const imageAlt = `${cleanTitle} editorial photograph for ${cluster.primary_keyword}`.slice(0, 120);
           try {
-            const imgResp = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-              method: 'POST',
-              headers: { 'Authorization': `Bearer ${LOVABLE_API_KEY}`, 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                model: 'google/gemini-2.5-flash-image-preview',
-                messages: [{ role: 'user', content: `Editorial photograph for a business magazine article titled "${cleanTitle}" about ${cluster.primary_keyword} for service-based business owners. ${EDITORIAL_STYLE}` }],
-                modalities: ['image', 'text'],
-              }),
-            });
-            if (imgResp.ok) {
-              const imgData = await imgResp.json();
-              imageUrl = imgData.choices?.[0]?.message?.images?.[0]?.image_url?.url ?? null;
-            }
+            const generated = await geminiImage(GEMINI_API_KEY, `Editorial photograph for a business magazine article titled "${cleanTitle}" about ${cluster.primary_keyword} for service-based business owners. ${EDITORIAL_STYLE}`);
+            imageUrl = generated.dataUri;
           } catch (_imgErr) {
             imageUrl = null;
           }
@@ -357,11 +380,11 @@ async function planCluster(apiKey: string, masterPrompt: string, cluster: any, e
   const existing = new Set(existingTitles.map(normTitle));
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const r = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: 'google/gemini-2.5-flash',
+          model: 'gemini-3.6-flash',
           messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
           tools: [{
             type: 'function',
