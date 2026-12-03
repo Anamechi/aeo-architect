@@ -31,6 +31,10 @@ async function hostImage(supa: any, dataUri: string, key: string): Promise<strin
   return pub?.publicUrl ?? null;
 }
 
+// Editorial photo style for every blog and website image (Dr. Deanna directive 2026-12-02):
+// real people, real objects, natural light, magazine feel, nothing that looks AI made.
+const EDITORIAL_STYLE = 'Shot like a feature in a business magazine: real people and real objects in a real workplace, natural window light, candid and unposed, shallow depth of field, true to life skin texture and color, slightly imperfect and human. When people appear they are predominantly people of color. No text, no words, no logos, no illustration, no 3D render, no gradients, no glossy or plastic look, no futuristic glow.';
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -78,23 +82,9 @@ serve(async (req) => {
         }
 
         // Create ANAMECHI brand-aligned prompt
-        const brandPrompt = `Create a professional, editorial-style hero image for a business blog article titled "${post.title}". 
+        const brandPrompt = `Editorial photograph for a business magazine article titled "${post.title}". ${EDITORIAL_STYLE} Landscape 16:9.
 
-Style Requirements:
-- Sleek, empowering, and contemporary aesthetic
-- Warm, professional lighting with depth and dimension
-- Human-centered imagery showing diverse professionals in action
-- Clean composition with subtle gradients
-- Purple and gold color undertones (hex #6B46C1 purple, #F59E0B gold)
-- Editorial photography style with deep focus
-- Premium business publication quality
-- Modern, aspirational, and strategic feel
-- Ratio: 16:9 landscape format
-- Ultra high resolution, sharp details
-
-The image should evoke: intelligence, vision, empowerment, cultural resonance, confidence, warmth, and strategic clarity.
-
-Context: ${post.excerpt || post.category || 'Marketing and business automation'}`;
+Context: ${post.excerpt || post.category || 'Marketing and business systems for service-based business owners'}`;
 
         console.log('Generating image with Nano Banana for:', post.title);
 

@@ -31,6 +31,10 @@ async function hostImage(supa: any, dataUri: string, key: string): Promise<strin
   return pub?.publicUrl ?? null;
 }
 
+// Editorial photo style for every blog and website image (Dr. Deanna directive 2026-12-02):
+// real people, real objects, natural light, magazine feel, nothing that looks AI made.
+const EDITORIAL_STYLE = 'Shot like a feature in a business magazine: real people and real objects in a real workplace, natural window light, candid and unposed, shallow depth of field, true to life skin texture and color, slightly imperfect and human. When people appear they are predominantly people of color. No text, no words, no logos, no illustration, no 3D render, no gradients, no glossy or plastic look, no futuristic glow.';
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
@@ -177,14 +181,14 @@ serve(async (req) => {
 
           // Best-effort featured image (gateway calls are I/O bound, so this does not hit CPU limits)
           let imageUrl: string | null = null;
-          const imageAlt = `${cleanTitle} concept illustration for ${cluster.primary_keyword}`.slice(0, 120);
+          const imageAlt = `${cleanTitle} editorial photograph for ${cluster.primary_keyword}`.slice(0, 120);
           try {
             const imgResp = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
               method: 'POST',
               headers: { 'Authorization': `Bearer ${LOVABLE_API_KEY}`, 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 model: 'google/gemini-2.5-flash-image-preview',
-                messages: [{ role: 'user', content: `Professional, high-quality editorial hero image for a business blog article titled "${cleanTitle}" about ${cluster.primary_keyword} for service-based businesses. Clean, modern, no text, no logos.` }],
+                messages: [{ role: 'user', content: `Editorial photograph for a business magazine article titled "${cleanTitle}" about ${cluster.primary_keyword} for service-based business owners. ${EDITORIAL_STYLE}` }],
                 modalities: ['image', 'text'],
               }),
             });

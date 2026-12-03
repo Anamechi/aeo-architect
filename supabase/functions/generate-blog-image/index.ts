@@ -32,6 +32,10 @@ async function hostImage(supa: any, dataUri: string, key: string): Promise<strin
   return pub?.publicUrl ?? null;
 }
 
+// Editorial photo style for every blog and website image (Dr. Deanna directive 2026-12-02):
+// real people, real objects, natural light, magazine feel, nothing that looks AI made.
+const EDITORIAL_STYLE = 'Shot like a feature in a business magazine: real people and real objects in a real workplace, natural window light, candid and unposed, shallow depth of field, true to life skin texture and color, slightly imperfect and human. When people appear they are predominantly people of color. No text, no words, no logos, no illustration, no 3D render, no gradients, no glossy or plastic look, no futuristic glow.';
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -49,7 +53,7 @@ serve(async (req) => {
 
     // Enhance prompt based on style
     const enhancedPrompt = style === 'professional' 
-      ? `Professional, high-quality ${prompt}. Clean, modern design suitable for a business blog article. Sharp details, good lighting.`
+      ? `Editorial photograph for a business magazine article. Subject: ${prompt}. ${EDITORIAL_STYLE}`
       : prompt;
 
     const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
