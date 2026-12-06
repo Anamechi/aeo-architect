@@ -53,7 +53,7 @@ export function quoteTotals(items: QuoteItem[], discount: number) {
 }
 // Historical worksheet reference values are not approved retail rates.
 // They are shown privately and applied only through an explicit admin action.
-export const QUOTE_CATALOG = [
+export const QUOTE_CATALOG: { name: string; reference: number | null; price?: number; billing?: 'monthly' | 'one_time' }[] = [
   { name: 'Sales and booking module', reference: 3850 },
   { name: 'Database reactivation module', reference: 3850 },
   { name: 'Contracts module', reference: 5250 },
@@ -82,6 +82,7 @@ export const QUOTE_CATALOG = [
   { name: 'Custom website refresh', reference: null },
   { name: 'Custom-coded website replacement', reference: null },
   { name: 'Managed website care', reference: null },
+  { name: 'SEO management (monthly)', reference: 297, price: 297, billing: 'monthly' },
   { name: 'Custom service', reference: null },
 ];
 export const REVENUE_RANGES = [
