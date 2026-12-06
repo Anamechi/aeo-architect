@@ -90,7 +90,13 @@ serve(async (req) => {
     // cluster never becomes six rewrites of one keyword. Checked against existing titles.
     const { data: existingRows } = await supabaseClient.from('blog_posts').select('title').limit(500);
     const existingTitles: string[] = (existingRows || []).map((r: { title: string }) => String(r.title || '')).filter(Boolean);
-    const plan = await planCluster(LOVABLE_API_KEY, masterPrompt, cluster, existingTitles);
+    let plan: Assignment[];
+    try {
+      plan = await planCluster(LOVABLE_API_KEY, masterPrompt, cluster, existingTitles);
+    } catch (planErr) {
+      await supabaseClient.from('content_clusters').update({ status: 'error' }).eq('id', clusterId);
+      throw planErr;
+    }
 
     const stages = [
       { stage: 'TOFU', count: 3, desc: 'educational awareness content' },
