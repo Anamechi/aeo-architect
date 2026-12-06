@@ -83,6 +83,9 @@ export const QUOTE_CATALOG: { name: string; reference: number | null; price?: nu
   { name: 'Custom-coded website replacement', reference: null },
   { name: 'Managed website care', reference: null },
   { name: 'SEO management (monthly)', reference: 297, price: 297, billing: 'monthly' },
+  { name: 'SEO setup (one-time)', reference: 750, price: 750, billing: 'one_time' },
+  { name: 'AEO setup (one-time, starting at)', reference: 2500, price: 2500, billing: 'one_time' },
+  { name: 'AEO management (monthly)', reference: 997, price: 997, billing: 'monthly' },
   { name: 'Custom service', reference: null },
 ];
 export const REVENUE_RANGES = [
