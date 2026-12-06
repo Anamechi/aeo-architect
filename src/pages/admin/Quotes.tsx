@@ -101,7 +101,7 @@ export default function Quotes() {
     }
   };
   const shown = quotes.filter(q => `${q.client_name} ${q.client_business || ''} ${q.client_email}`.toLowerCase().includes(search.toLowerCase()));
-  return <div className="space-y-6">
+  return <div className="space-y-6" data-catalog-version="2026-12-05">
     <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="admin-eyebrow">CLIENT ENGAGEMENTS</p><h1 className="text-3xl font-bold">Custom Quotes</h1><p className="text-muted-foreground mt-2">Build the scope, set the investment, and prepare a client proposal.</p></div><Button onClick={() => start()}><Plus className="mr-2 h-4 w-4"/>New Quote</Button></div>
     <div className="grid gap-4 sm:grid-cols-3">{[['Saved quotes', quotes.length], ['Drafts', quotes.filter(q => q.status === 'draft').length], ['Accepted', quotes.filter(q => q.status === 'accepted').length]].map(([label, value], index) => <Card key={label}><CardContent className={`pt-5 border-t-4 rounded-t-xl ${['border-[#00B3B0]', 'border-[#E8622A]', 'border-[#5BA858]'][index]}`}><p className="text-sm text-muted-foreground">{label}</p><p className="text-3xl font-bold mt-2">{value}</p></CardContent></Card>)}</div>
     <Input aria-label="Search quotes" placeholder="Find a client or business" value={search} onChange={e => setSearch(e.target.value)} className="max-w-md"/>
