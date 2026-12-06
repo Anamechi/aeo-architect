@@ -86,6 +86,12 @@ serve(async (req) => {
     // Collect created posts so we can build strategic internal links after generation
     const created: { id: string; slug: string; title: string; stage: string }[] = [];
 
+    // Step 1 (2026-12-06, Zel): plan 6 DISTINCT questions (1 pillar + 5 supporting) so the
+    // cluster never becomes six rewrites of one keyword. Checked against existing titles.
+    const { data: existingRows } = await supabaseClient.from('blog_posts').select('title').limit(500);
+    const existingTitles: string[] = (existingRows || []).map((r: { title: string }) => String(r.title || '')).filter(Boolean);
+    const plan = await planCluster(LOVABLE_API_KEY, masterPrompt, cluster, existingTitles);
+
     const stages = [
       { stage: 'TOFU', count: 3, desc: 'educational awareness content' },
       { stage: 'MOFU', count: 2, desc: 'solution comparison and evaluation content' },
@@ -103,9 +109,13 @@ serve(async (req) => {
         await supabaseClient.from('content_clusters').update({ progress }).eq('id', clusterId);
 
         try {
-          const systemPrompt = `${masterPrompt}\n\nYou are writing article ${articleIndex} of 6 in a content cluster about "${cluster.topic}".\nFunnel Stage: ${stage} (${desc})\nPrimary Keyword: ${cluster.primary_keyword}\nTarget Audience: ${cluster.target_audience || 'business owners, coaches, consultants'}\n\nThe "content" field must be ARTICLE PROSE ONLY (markdown), 1500-2000 words: start with a direct answer, use question-based H2 headers, short paragraphs, a 40-60 word speakable summary, and an EEAT authority block written as prose.\nDo NOT put any JSON-LD, schema markup, code fence, "[ARTICLE SCHEMA]" label, or title or meta block inside content. The website adds all schema automatically.\nDo NOT put the FAQs inside content; return them only in the "faqs" field (5-8 genuine question and answer pairs).\nAlso return a meta_description of 150 to 160 characters, an excerpt of about 250 characters, and 4 to 8 topical tags.`;
+          const assignment = plan[articleIndex - 1];
+          const others = plan.filter((_, j) => j !== articleIndex - 1);
+          const isPillar = articleIndex === 1;
+          const length = isPillar ? '1,200 to 1,800 words' : '500 to 800 words';
+          const systemPrompt = `${masterPrompt}\n\nYou are writing article ${articleIndex} of 6 in a content cluster about "${cluster.topic}".\nFunnel Stage: ${stage} (${desc})\nPrimary Keyword: ${cluster.primary_keyword} (use naturally; do not force it into every heading)\nTarget Audience: ${cluster.target_audience || 'service-based business owners'}\nRole: ${isPillar ? 'the cluster PILLAR' : 'a SUPPORTING article'}\nTHIS ARTICLE ANSWERS ONE QUESTION: ${assignment.question}\nIts distinct angle: ${assignment.angle}\nOther articles in this cluster answer these questions. Do NOT answer them here; at most mention them in one line: ${others.map((o) => o.question).join(' | ')}\n\nThe "content" field must be ARTICLE PROSE ONLY (markdown), ${length}: start with a direct answer to the question, use question-based H2 headers, short paragraphs, a 40-60 word speakable summary, and an EEAT authority block written as prose.\nNever use the word "free". No dashes and no contractions.\nDo NOT put any JSON-LD, schema markup, code fence, "[ARTICLE SCHEMA]" label, or title or meta block inside content. The website adds all schema automatically.\nDo NOT put the FAQs inside content; return them only in the "faqs" field (3 to 5 question and answer pairs about THIS article's question only, none repeating another article's question).\nAlso return a meta_description of 150 to 160 characters, an excerpt of about 250 characters, and 4 to 8 topical tags.`;
 
-          const userPrompt = `Write a complete ${stage} blog post about "${cluster.topic}" focusing on "${cluster.primary_keyword}". This is article ${articleIndex}/6 in the cluster. Make it unique from other articles in this cluster.\n\nReturn the content in this JSON format:\n{"title": "...", "slug": "...", "content": "...", "excerpt": "...", "meta_description": "...", "tags": [...], "faqs": [{"question": "...", "answer": "..."}]}`;
+          const userPrompt = `Write article ${articleIndex} of 6. Question: ${assignment.question}\nThe title must be different from every other article title in this cluster and from existing site titles.\n\nReturn the content in this JSON format:\n{"title": "...", "slug": "...", "content": "...", "excerpt": "...", "meta_description": "...", "tags": [...], "faqs": [{"question": "...", "answer": "..."}]}`;
 
           const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
             method: 'POST',
@@ -329,3 +339,57 @@ serve(async (req) => {
     });
   }
 });
+
+// ---- Cluster planning (2026-12-06, Zel; ported from drromulusmba commit 7b0f4d6) ----
+type Assignment = { question: string; angle: string };
+const normTitle = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+// deno-lint-ignore no-explicit-any
+async function planCluster(apiKey: string, masterPrompt: string, cluster: any, existingTitles: string[]): Promise<Assignment[]> {
+  const sys = `${masterPrompt}\n\nYou are planning a content cluster for anamechimarketing.com. Never use the word "free". No dashes and no contractions.`;
+  const user = `Topic: ${cluster.topic}\nAudience: ${cluster.target_audience || 'service-based business owners'}\nPrimary keyword: ${cluster.primary_keyword}\n\nPlan 6 articles. Article 1 is the PILLAR: the broad question a business owner asks about this topic. Articles 2 to 6 each answer ONE different, specific follow-up question a business owner actually asks. Rules:\n- Every question must be clearly different in intent from every other one. No two articles may be rewrites of the same question or the same keyword.\n- Do not repeat or closely rephrase any of these existing page titles: ${existingTitles.slice(0, 80).join(' | ') || 'none'}\n- Articles 2 and 3 are awareness, 4 and 5 are comparison, 6 helps a reader decide on a next step.`;
+  const existing = new Set(existingTitles.map(normTitle));
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'google/gemini-2.5-flash',
+          messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
+          tools: [{
+            type: 'function',
+            function: {
+              name: 'plan_cluster',
+              description: 'Return the 6 distinct article questions for the cluster',
+              parameters: {
+                type: 'object',
+                properties: {
+                  articles: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, angle: { type: 'string' } }, required: ['question', 'angle'] } },
+                },
+                required: ['articles'],
+                additionalProperties: false,
+              },
+            },
+          }],
+          tool_choice: { type: 'function', function: { name: 'plan_cluster' } },
+        }),
+      });
+      if (!r.ok) { console.error(`plan attempt ${attempt}: API ${r.status}`); await new Promise((res) => setTimeout(res, 1500 * attempt)); continue; }
+      const data = await r.json();
+      const parsed = JSON.parse(data.choices[0].message.tool_calls[0].function.arguments);
+      const items: Assignment[] = (parsed?.articles || []).map((a: { question?: string; angle?: string }) => ({ question: String(a?.question || '').trim(), angle: String(a?.angle || '').trim() }));
+      if (items.length !== 6 || items.some((a) => !a.question)) { console.error(`plan attempt ${attempt}: need 6 questions`); continue; }
+      const keys = items.map((a) => normTitle(a.question));
+      const prefixes = keys.map((k) => k.split(' ').slice(0, 6).join(' '));
+      if (new Set(keys).size !== 6 || new Set(prefixes).size !== 6 || keys.some((k) => existing.has(k))) {
+        console.error(`plan attempt ${attempt}: duplicate or existing questions`);
+        continue;
+      }
+      return items;
+    } catch (e) {
+      console.error(`plan attempt ${attempt} error:`, e);
+    }
+  }
+  throw new Error('Could not plan 6 distinct questions for this cluster');
+}
