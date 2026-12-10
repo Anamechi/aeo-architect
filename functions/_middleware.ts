@@ -172,6 +172,7 @@ function page(opts: {
 <title>${esc(fullTitle)}</title>
 <meta name="description" content="${esc(opts.description)}">
 <link rel="canonical" href="${esc(opts.canonical)}">
+<link rel="icon" type="image/x-icon" href="${SITE}/favicon.ico" sizes="16x16 32x32 48x48 64x64">
 <meta property="og:type" content="${esc(opts.ogType || "website")}">
 <meta property="og:site_name" content="ANAMECHI Marketing">
 <meta property="og:title" content="${esc(fullTitle)}">
