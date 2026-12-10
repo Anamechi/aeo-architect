@@ -1,3 +1,20 @@
+# Funded Gemini deployment verified
+
+Current status: deployed and verified December 10, 2026, under the owner’s explicit approval. This section supersedes the historical recovery-only status below.
+
+- Branch: `migration/gemini-images-reconciled-2026-12-10`. Deployed code commit: `84bb8280adf4e8a26542ff660bc99316f3b775fc`. A later documentation-only commit records these results.
+- Production project: `hjbylbjbxjotbijzrwma`. `generate-blog-image` v35, `bulk-regenerate-images` v27, `generate-cluster` v21, `generate-social-images` v2. All four source readbacks exactly match this branch and retain `verify_jwt=true`.
+- Funded live image helper: HTTP 200, JPEG 802,520 bytes. The fallback chain successfully produced an image; the helper does not report which image model succeeded, so no individual fallback-model access guarantee is claimed.
+- Funded live planner: HTTP 200, six distinct article questions through `gemini-3.6-flash`, using the branch’s actual planner helper and tool schema. No posts were written by this test.
+- Controlled production `generate-blog-image` call: HTTP 200 and a Supabase-hosted image URL. Independent retrieval: HTTP 200, image/jpeg, 931,384 bytes. Images were inspected privately. Test images are not attached to or published in any blog article. Hosted storage test asset exists but has not been linked into public content.
+- Every migrated production endpoint rejected an unauthenticated POST with HTTP 401. Existing 46 offline assertions passed before deployment. No full production cluster, bulk or nine-image social run was executed, to avoid writing posts or overwriting existing fixed-path assets. Those full-batch effects remain untested in this deployment check.
+- Temporary expiring, secret-protected test function was retired to an inert v2 returning HTTP 410, independently verified. CLI removal was unavailable because no management access token is configured. The retired function cannot call providers or databases; deletion is optional housekeeping after a CLI login.
+- Rollback: exact predeployment sources and manifests saved locally under `gemini-reconcile-evidence/rollback-*-v*.json`; source baseline versions v34/v26/v20/v1 also remain on base main `d2ea5ccfa02208e4dafbb00adc306eda92e99fc9`. Redeploy those source bodies with JWT verification true if rollback is required. No rollback was needed.
+- GitHub main rechecked unchanged at `d2ea5ccfa02208e4dafbb00adc306eda92e99fc9`. No frontend build, main merge, DB migration, publish-gate change or scheduled cluster execution occurred.
+- Sanitized receipts, deployment manifest and privately inspected images are in the local `gemini-reconcile-evidence` folder. No API key or private probe nonce is committed.
+
+## Historical recovery handoff, retained for provenance
+
 # Gemini image migration recovery and deployment handoff
 
 Status: reconciled, offline-validated, NOT deployed. December 10, 2026.
