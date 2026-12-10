@@ -17,9 +17,9 @@ function load(slug, responses = [], key = 'offline-fixture') {
   const calls = [];
   let handler;
   const context = vm.createContext({
-    Response, Request, atob, Uint8Array, crypto: require('node:crypto').webcrypto,
+    Response, Request, AbortSignal, TextEncoder, atob, Uint8Array, crypto: require('node:crypto').webcrypto,
     console: { log() {}, error() {} }, setTimeout: callback => callback(),
-    Deno: { env: { get: name => name === 'GEMINI_API_KEY' ? key : '' } },
+    EdgeRuntime: { waitUntil() {} }, Deno: { env: { get: name => name === 'GEMINI_API_KEY' ? key : '' } },
     serve: fn => { handler = fn; },
     createClient: () => { throw Error('Unexpected database access in offline test'); },
     fetch: async (url, options) => {
@@ -60,7 +60,7 @@ async function main() {
   ok(t.calls.every(c => c.url.endsWith('/v1beta/openai/chat/completions') && c.body.tool_choice.function.name === 'plan_cluster' && c.body.model === 'gemini-3.6-flash'), 'v20 planner tools and direct transport');
   t = load('generate-cluster', Array.from({ length: 3 }, () => ({ status: 200, body: planBody(articles) })));
   await assert.rejects(() => t.api.planCluster('fixture', 'master', { topic: 'Testing' }, [articles[0].question]), /Could not plan 6 distinct/); checks++;
-  ok(t.source.includes("update({ status: 'error' })") && t.source.includes('settings.master_prompt') && t.source.includes('const EDITORIAL_STYLE'), 'v20 failure state, master prompt and editorial style retained');
+  ok(t.source.includes("progress._error") && t.source.includes('settings.master_prompt') && t.source.includes('const EDITORIAL_STYLE'), 'v20 failure state, master prompt and editorial style retained');
   // Type-check the four complete sources with only the Deno/import boundary stubbed.
   const ambient = path.join(root, '__offline_edge_types__.d.ts');
   const remote = path.join(root, '__offline_remote__.d.ts');

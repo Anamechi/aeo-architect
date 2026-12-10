@@ -44,6 +44,7 @@ async function geminiImage(apiKey: string, prompt: string): Promise<{ dataUri: s
   for (const model of GEMINI_IMAGE_MODELS) {
     const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
+      signal: AbortSignal.timeout(25000),
       headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
@@ -69,304 +70,165 @@ async function geminiImage(apiKey: string, prompt: string): Promise<{ dataUri: s
   return { dataUri: null, status: lastStatus || 500, error: lastError };
 }
 
-serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+declare const EdgeRuntime: { waitUntil(task: Promise<unknown>): void };
 
-  try {
-    const { clusterId } = await req.json();
-    const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY');
-    if (!GEMINI_API_KEY) throw new Error('GEMINI_API_KEY not configured');
-
-    const supabaseClient = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-    );
-
-    // Fetch cluster
-    const { data: cluster, error: clusterErr } = await supabaseClient
-      .from('content_clusters')
-      .select('*')
-      .eq('id', clusterId)
-      .single();
-    if (clusterErr || !cluster) throw new Error('Cluster not found');
-
-    // Fetch site settings for Master Prompt
-    const { data: settings } = await supabaseClient
-      .from('site_settings')
-      .select('*')
-      .limit(1)
-      .single();
-
-    // Update status to generating
-    await supabaseClient.from('content_clusters').update({ status: 'generating' }).eq('id', clusterId);
-
-    const masterPrompt = settings ? [
-      settings.master_prompt,
-      `Brand Voice: ${settings.brand_voice}`,
-      `Mission: ${settings.mission_statement}`,
-      `EEAT: ${settings.eeat_authority_block}`,
-      `Speakable Rules: ${settings.speakable_rules}`,
-      `FAQ Rules: ${settings.faq_rules}`,
-      `Anti-hallucination: ${settings.anti_hallucination_rules}`,
-    ].filter(Boolean).join('\n\n') : '';
-
-    // Author for attribution (EEAT)
-    const { data: authorRow } = await supabaseClient.from('authors').select('id').limit(1).single();
-    const authorId = authorRow?.id ?? null;
-
-    // Strip em/en dashes so copy meets the brand rule and fewer articles are held by the gate
-    const deDash = (s: string) => String(s || '').replace(/\s*[—–]\s*/g, ', ').replace(/,\s*,/g, ',').trim();
-
-    // Collect created posts so we can build strategic internal links after generation
-    const created: { id: string; slug: string; title: string; stage: string }[] = [];
-
-    // Step 1 (2026-12-06, Zel): plan 6 DISTINCT questions (1 pillar + 5 supporting) so the
-    // cluster never becomes six rewrites of one keyword. Checked against existing titles.
-    const { data: existingRows } = await supabaseClient.from('blog_posts').select('title').limit(500);
-    const existingTitles: string[] = (existingRows || []).map((r: { title: string }) => String(r.title || '')).filter(Boolean);
-    let plan: Assignment[];
-    try {
-      plan = await planCluster(GEMINI_API_KEY, masterPrompt, cluster, existingTitles);
-    } catch (planErr) {
-      await supabaseClient.from('content_clusters').update({ status: 'error' }).eq('id', clusterId);
-      throw planErr;
-    }
-
-    const stages = [
-      { stage: 'TOFU', count: 3, desc: 'educational awareness content' },
-      { stage: 'MOFU', count: 2, desc: 'solution comparison and evaluation content' },
-      { stage: 'BOFU', count: 1, desc: 'decision-focused content with clear CTAs' },
-    ];
-
-    const progress: Record<string, string> = {};
-    let articleIndex = 0;
-
-    for (const { stage, count, desc } of stages) {
-      for (let i = 0; i < count; i++) {
-        articleIndex++;
-        const key = `article_${articleIndex}`;
-        progress[key] = 'generating';
-        await supabaseClient.from('content_clusters').update({ progress }).eq('id', clusterId);
-
-        try {
-          const assignment = plan[articleIndex - 1];
-          const others = plan.filter((_, j) => j !== articleIndex - 1);
-          const isPillar = articleIndex === 1;
-          const length = isPillar ? '1,200 to 1,800 words' : '500 to 800 words';
-          const systemPrompt = `${masterPrompt}\n\nYou are writing article ${articleIndex} of 6 in a content cluster about "${cluster.topic}".\nFunnel Stage: ${stage} (${desc})\nPrimary Keyword: ${cluster.primary_keyword} (use naturally; do not force it into every heading)\nTarget Audience: ${cluster.target_audience || 'service-based business owners'}\nRole: ${isPillar ? 'the cluster PILLAR' : 'a SUPPORTING article'}\nTHIS ARTICLE ANSWERS ONE QUESTION: ${assignment.question}\nIts distinct angle: ${assignment.angle}\nOther articles in this cluster answer these questions. Do NOT answer them here; at most mention them in one line: ${others.map((o) => o.question).join(' | ')}\n\nThe "content" field must be ARTICLE PROSE ONLY (markdown), ${length}: start with a direct answer to the question, use question-based H2 headers, short paragraphs, a 40-60 word speakable summary, and an EEAT authority block written as prose.\nNever use the word "free". No dashes and no contractions.\nDo NOT put any JSON-LD, schema markup, code fence, "[ARTICLE SCHEMA]" label, or title or meta block inside content. The website adds all schema automatically.\nDo NOT put the FAQs inside content; return them only in the "faqs" field (3 to 5 question and answer pairs about THIS article's question only, none repeating another article's question).\nAlso return a meta_description of 150 to 160 characters, an excerpt of about 250 characters, and 4 to 8 topical tags.`;
-
-          const userPrompt = `Write article ${articleIndex} of 6. Question: ${assignment.question}\nThe title must be different from every other article title in this cluster and from existing site titles.\n\nReturn the content in this JSON format:\n{"title": "...", "slug": "...", "content": "...", "excerpt": "...", "meta_description": "...", "tags": [...], "faqs": [{"question": "...", "answer": "..."}]}`;
-
-          const response = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${GEMINI_API_KEY}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              model: 'gemini-3.6-flash',
-              messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: userPrompt },
-              ],
-              tools: [{
-                type: "function",
-                function: {
-                  name: "create_blog_post",
-                  description: "Create a blog post with structured data",
-                  parameters: {
-                    type: "object",
-                    properties: {
-                      title: { type: "string" },
-                      slug: { type: "string" },
-                      content: { type: "string" },
-                      excerpt: { type: "string" },
-                      meta_description: { type: "string" },
-                      tags: { type: "array", items: { type: "string" } },
-                      faqs: { type: "array", items: { type: "object", properties: { question: { type: "string" }, answer: { type: "string" } }, required: ["question", "answer"] } },
-                    },
-                    required: ["title", "slug", "content", "excerpt", "meta_description", "tags", "faqs"],
-                    additionalProperties: false,
-                  },
-                },
-              }],
-              tool_choice: { type: "function", function: { name: "create_blog_post" } },
-            }),
-          });
-
-          if (!response.ok) {
-            progress[key] = 'error';
-            await supabaseClient.from('content_clusters').update({ progress }).eq('id', clusterId);
-            continue;
-          }
-
-          const data = await response.json();
-          const result = JSON.parse(data.choices[0].message.tool_calls[0].function.arguments);
-
-          // Ensure unique slug
-          const baseSlug = String(result.slug || result.title || 'post')
-            .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 80);
-          const slug = `${baseSlug}-${Date.now()}`;
-
-          // Clean the body so it is prose only, then strip dashes for the brand rule.
-          const cleanContent = deDash(String(result.content || '')
-            .replace(/^\s*\[ARTICLE SCHEMA\][\s\S]*?(```|$)/i, '')
-            .replace(/```json[\s\S]*?```/gi, '')
-            .replace(/```[\s\S]*?@context[\s\S]*?```/gi, '')
-            .replace(/^\s*\{[\s\S]*?@context[\s\S]*?\}\s*/i, '')
-            .trim());
-          const cleanTitle = deDash(result.title);
-
-          // Populate every SEO field, with fallbacks so nothing is left empty
-          const metaDescription = deDash((result.meta_description && String(result.meta_description).trim())
-            || (result.excerpt && String(result.excerpt).trim())
-            || cleanContent.replace(/[#*`>_]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 157));
-          const excerpt = deDash((result.excerpt && String(result.excerpt).trim())
-            || metaDescription).slice(0, 250);
-          const tags = (Array.isArray(result.tags) && result.tags.length)
-            ? result.tags
-            : [cluster.primary_keyword].filter(Boolean);
-          const category = cluster.category || 'AI Marketing Systems';
-          const faqs = Array.isArray(result.faqs) ? result.faqs : [];
-
-          // Best-effort featured image (image calls are I/O bound, so this does not hit CPU limits)
-          let imageUrl: string | null = null;
-          const imageAlt = `${cleanTitle} editorial photograph for ${cluster.primary_keyword}`.slice(0, 120);
-          try {
-            const generated = await geminiImage(GEMINI_API_KEY, `Editorial photograph for a business magazine article titled "${cleanTitle}" about ${cluster.primary_keyword} for service-based business owners. ${EDITORIAL_STYLE}`);
-            imageUrl = generated.dataUri;
-          } catch (_imgErr) {
-            imageUrl = null;
-          }
-
-          // Host the generated image so the post stores a URL, not a data URI.
-          // On any hosting failure, keep the data URI so the post still has an image.
-          if (imageUrl) {
-            try {
-              const url = await hostImage(supabaseClient, imageUrl, `cluster/${slug}`);
-              if (url) imageUrl = url;
-            } catch (_hostErr) {
-              /* keep the data URI as a fallback */
-            }
-          }
-
-          // Build correct JSON-LD server-side (right domain + verified LinkedIn), stored in schema_data, never in the body
-          const canonical = `https://anamechimarketing.com/blog/${slug}`;
-          const schemaData = {
-            "@context": "https://schema.org",
-            "@graph": [
-              {
-                "@type": "Article",
-                "headline": cleanTitle,
-                "description": metaDescription,
-                "articleSection": stage,
-                "inLanguage": "en",
-                "mainEntityOfPage": { "@type": "WebPage", "@id": canonical },
-                "author": { "@type": "Person", "name": "Dr. Deanna Romulus", "url": "https://anamechimarketing.com/", "sameAs": ["https://www.linkedin.com/in/deannaromulusmba"] },
-                "publisher": { "@type": "Organization", "name": "ANAMECHI Marketing", "url": "https://anamechimarketing.com/" },
-              },
-              ...(faqs.length ? [{
-                "@type": "FAQPage",
-                "mainEntity": faqs.map((f: { question: string; answer: string }) => ({
-                  "@type": "Question",
-                  "name": f.question,
-                  "acceptedAnswer": { "@type": "Answer", "text": f.answer },
-                })),
-              }] : []),
-            ],
-          };
-
-          // Save blog post
-          const { data: post } = await supabaseClient.from('blog_posts').insert({
-            title: cleanTitle,
-            slug,
-            content: cleanContent,
-            excerpt,
-            meta_description: metaDescription,
-            tags,
-            category,
-            author_id: authorId,
-            featured_image_url: imageUrl,
-            image_alt_text: imageUrl ? imageAlt : null,
-            schema_data: schemaData,
-            funnel_stage: stage,
-            status: 'draft',
-            group_id: clusterId,
-            language: 'en',
-            hreflang: 'en',
-            reading_time: Math.ceil((cleanContent.split(/\s+/).length || 0) / 200),
-          }).select('id').single();
-
-          if (post) created.push({ id: post.id, slug, title: cleanTitle, stage });
-
-          // Save QAs
-          if (post && faqs.length) {
-            const qaInserts = faqs.map((faq: { question: string; answer: string }) => ({
-              question: faq.question,
-              answer: faq.answer,
-              slug: `${slug}-faq-${Math.random().toString(36).slice(2, 8)}`,
-              status: 'draft',
-              group_id: clusterId,
-              source_blog_id: post.id,
-              language: 'en',
-              hreflang: 'en',
-            }));
-            await supabaseClient.from('qa_articles').insert(qaInserts);
-          }
-
-          progress[key] = 'complete';
-          await supabaseClient.from('content_clusters').update({ progress }).eq('id', clusterId);
-
-          // Rate limiting delay
-          if (articleIndex < 6) {
-            await new Promise(r => setTimeout(r, 3000));
-          }
-        } catch (err) {
-          console.error(`Error generating article ${articleIndex}:`, err);
-          progress[key] = 'error';
-          await supabaseClient.from('content_clusters').update({ progress }).eq('id', clusterId);
-        }
-      }
-    }
-
-    // Strategic internal linking across the cluster (TOFU/MOFU -> BOFU, BOFU -> supporting, TOFU -> MOFU)
-    try {
-      const bofu = created.find(a => a.stage === 'BOFU');
-      const firstMofu = created.find(a => a.stage === 'MOFU');
-      const links: any[] = [];
-      if (bofu) {
-        for (const a of created) {
-          if (a.id === bofu.id) continue;
-          links.push({ source_post_id: a.id, target_post_id: bofu.id, target_url: `/blog/${bofu.slug}`, anchor_text: bofu.title, link_type: 'cluster', funnel_direction: `${a.stage}->BOFU`, is_valid: true });
-          links.push({ source_post_id: bofu.id, target_post_id: a.id, target_url: `/blog/${a.slug}`, anchor_text: a.title, link_type: 'cluster', funnel_direction: `BOFU->${a.stage}`, is_valid: true });
-        }
-      }
-      if (firstMofu) {
-        for (const a of created.filter(x => x.stage === 'TOFU')) {
-          links.push({ source_post_id: a.id, target_post_id: firstMofu.id, target_url: `/blog/${firstMofu.slug}`, anchor_text: firstMofu.title, link_type: 'cluster', funnel_direction: 'TOFU->MOFU', is_valid: true });
-        }
-      }
-      if (links.length) await supabaseClient.from('internal_links').insert(links);
-    } catch (linkErr) {
-      console.error('internal linking error:', linkErr);
-    }
-
-    const hasErrors = Object.values(progress).some(s => s === 'error');
-    await supabaseClient.from('content_clusters').update({
-      status: hasErrors ? 'error' : 'complete',
-      progress,
-    }).eq('id', clusterId);
-
-    return new Response(JSON.stringify({ success: true, progress }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-  } catch (error) {
-    console.error('generate-cluster error:', error);
-    return new Response(JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }), {
-      status: 500,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
+// One bounded task per invocation. The next task starts in its own runtime.
+// A database lease serializes callers; deterministic row IDs make replay harmless.
+const REFERENCES = [
+  { title: 'NIST: Customers', url: 'https://www.nist.gov/baldrige/self-assessing/improvement-tools/foundations-successful-business/customers', supports: 'Customer listening and ongoing relationships matter. This is guidance, not proof of a numerical retention lift.' },
+  { title: 'Google Calendar API: Reminders', url: 'https://developers.google.com/workspace/calendar/api/concepts/reminders', supports: 'Calendar API supports configurable event reminders. User reminders are private, not automatic reminders sent to every attendee.' },
+  { title: 'Microsoft Forms and Power Automate', url: 'https://learn.microsoft.com/en-us/power-automate/forms/overview', supports: 'Microsoft documents response-triggered flows and retrieving submitted form answers. Connector and account requirements apply.' },
+];
+const clean = (s: unknown) => String(s || '').replace(/\s*[—–]\s*/g, ', ').replace(/,\s*,/g, ',').trim();
+async function stableId(value: string): Promise<string> {
+  const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+  b[6] = (b[6] & 15) | 80; b[8] = (b[8] & 63) | 128;
+  const h = Array.from(b.slice(0,16), n => n.toString(16).padStart(2,'0')).join('');
+  return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
+}
+// Same existing editor checklist, not a Google ranking or site performance score.
+function articleScore(p: any): number {
+  let s = 0;
+  if (p.title?.length > 0 && p.title.length <= 60) s += 10;
+  if (p.title?.includes('?') || /\d{4}/.test(p.title || '')) s += 10;
+  if (p.meta_description?.length >= 120 && p.meta_description.length <= 160) s += 15;
+  if ((p.content?.match(/##\s/g) || []).length >= 3) s += 10;
+  if ((p.content?.match(/###\s/g) || []).length >= 2) s += 10;
+  if (p.content?.length >= 800) s += 10;
+  s += p.citations?.length >= 3 ? 15 : p.citations?.length ? 5 : 0;
+  if (p.tags?.length >= 3) s += 5;
+  if (p.category) s += 5;
+  if (p.funnel_stage) s += 10;
+  return s;
+}
+function referencesIn(content: string, references = REFERENCES) {
+  return references.filter(r => content.includes(`](${r.url})`)).map(({title,url})=>({title,url}));
+}
+async function checked(query: any) { const r = await query; if(r.error) throw new Error(r.error.message); return r.data; }
+async function saveProgress(db: any, cluster: any, token: string, progress: any, status: string) {
+  const rows = await checked(db.from('content_clusters').update({progress,status}).eq('id',cluster.id).eq('progress->_worker->>token',token).select('id'));
+  if (!rows?.length) throw new Error('Worker lease lost');
+}
+async function generatePost(db: any, key: string, cluster: any, master: string, slot: any, index: number) {
+  const stage = index <= 3 ? 'TOFU' : index <= 5 ? 'MOFU' : 'BOFU';
+  const references = /onboard/i.test(cluster.topic+' '+cluster.primary_keyword) ? REFERENCES : [];
+  const approved = await checked(db.from('approved_sources').select('pattern,match_type').eq('status','approved'));
+  const prompt = `${master}\nWrite ONE distinct article for ANAMECHI Marketing. Topic ${cluster.topic}. Audience ${cluster.target_audience}. Question ${slot.question}. Angle ${slot.angle}. Stage ${stage}. ${index===1?'1200 to 1800':'500 to 800'} words. Direct answer first, question H2 headings, only use H3 where useful, a 40 to 60 word summary and prose author attribution. No proprietary steps. No fabricated research, percentages, timelines, quotes, guarantees or generalizations such as churn is rarely caused by poor service. Present strategic judgments as judgments and distinguish possibility from guaranteed results.\nIf verified source pages are supplied, use 2 or 3 of them ONLY, each adjacent to the narrow claim it supports. Do not cite any homepages or invent links. Do not use sources to imply studies they do not contain. Source summaries: ${JSON.stringify(references)}. When no curated pages are supplied, cite only specific supporting pages on the approved domains ${JSON.stringify(approved)}. Never use a homepage or a guessed study. If evidence is unavailable, present a qualified analytical observation without attribution or numerical promises. Keep each source explanation under 25 words. No other external citations.\nNo dashes as punctuation, no contractions, no word free. Brand rule business owners. Do not invent offers, prices or URLs. Close with a simple invitation to contact ANAMECHI, not an unverified offer. Title should naturally be a question under 60 characters where possible, meta description150 to160 characters, 4 to8 tags. Content field prose markdown only, no FAQ/schema/code. Return3 to5 FAQs only in faqs.`;
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+    method:'POST', signal:AbortSignal.timeout(55000), headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json'},
+    body:JSON.stringify({model:'gemini-3.6-flash',messages:[{role:'system',content:prompt},{role:'user',content:`Answer ${slot.question}. Other cluster questions to avoid: ${(cluster.progress._plan || []).filter((x:any)=>x.postId!==slot.postId).map((x:any)=>x.question).join(' | ')}. Return JSON title,slug,content,excerpt,meta_description,tags,faqs.`}],response_format:{type:'json_object'}})
+  });
+  if(!r.ok) throw new Error(`Article API HTTP ${r.status}`);
+  const result=JSON.parse((await r.json()).choices[0].message.content);
+  let content=clean(result.content).replace(/```json[\s\S]*?```/gi,'');
+  if(content.length<2500 || !Array.isArray(result.faqs) || result.faqs.length<3) throw new Error('Article content or FAQ validation failed');
+  const links=Array.from(content.matchAll(/\]\((https?:\/\/[^)]+)\)/g),m=>m[1]);
+  for(const url of links) {
+    if(references.some(x=>x.url===url)) continue;
+    const u=new URL(url);
+    const allowed=approved.some((a:any)=>a.match_type==='suffix'?u.hostname.endsWith(a.pattern):(u.hostname===a.pattern||u.hostname.endsWith('.'+a.pattern)));
+    if(u.protocol!=='https:'||u.pathname==='/'||!allowed) throw new Error('Unapproved source or homepage citation');
+    const source=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(5000)});
+    await source.body?.cancel();
+    if(source.status!==200) throw new Error('Source page must be checked before saving');
   }
+  const missing=references.filter(r=>!content.includes(`](${r.url})`));
+  if(missing.length) content+='\n\n## Which capabilities are documented?\n\n'+missing.map(r=>`${r.supports} [${r.title}](${r.url})`).join('\n\n');
+  const citations=Array.from(content.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g),m=>({title:m[1],url:m[2]})).filter((x,i,a)=>a.findIndex(y=>y.url===x.url)===i);
+  const author=await checked(db.from('authors').select('id').limit(1).single());
+  const title=clean(result.title); const slug=`${String(result.slug||title).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)}-${slot.postId.slice(0,8)}`;
+  const post:any={id:slot.postId,title,slug,content,excerpt:clean(result.excerpt).slice(0,250),meta_description:clean(result.meta_description),tags:result.tags||[],category:'AI Marketing Systems',author_id:author.id,funnel_stage:stage,status:'draft',group_id:cluster.id,language:'en',hreflang:'en',reading_time:Math.ceil(content.split(/\s+/).length/200),citations,
+    schema_data:{'@context':'https://schema.org','@graph':[{'@type':'BlogPosting',headline:title,description:clean(result.meta_description),author:{'@type':'Person',name:'Dr. Deanna Romulus'}},{'@type':'FAQPage',mainEntity:result.faqs.map((f:any)=>({'@type':'Question',name:clean(f.question),acceptedAnswer:{'@type':'Answer',text:clean(f.answer)}}))}]}};
+  post.seo_score=articleScore(post);
+  // Immutable insert. A replay never overwrites a saved or owner-edited article.
+  await checked(db.from('blog_posts').upsert(post,{onConflict:'id',ignoreDuplicates:true}));
+}
+async function finishAssets(db:any,key:string,cluster:any,slot:any) {
+  const post=await checked(db.from('blog_posts').select('*').eq('id',slot.postId).single());
+  if(!post.featured_image_url) {
+    const img=await geminiImage(key,`Editorial photograph for an article titled "${post.title}". ${EDITORIAL_STYLE}`);
+    if(!img.dataUri) throw new Error(`Image API failed (${img.status})`);
+    const url=await hostImage(db,img.dataUri,`cluster/${post.slug}`);
+    if(!url?.startsWith('https://')) throw new Error('Hosted image required');
+    await checked(db.from('blog_posts').update({featured_image_url:url,image_alt_text:`Service business team discussing ${cluster.primary_keyword}`.slice(0,120)}).eq('id',post.id).is('featured_image_url',null));
+  }
+  const faqs=(post.schema_data?.['@graph']||[]).find((x:any)=>x['@type']==='FAQPage')?.mainEntity||[];
+  if(faqs.length) {
+    const existing=await checked(db.from('qa_articles').select('id').eq('source_blog_id',post.id));
+    // Legacy articles already have QAs. New ones use deterministic IDs for crash recovery.
+    const rows=await Promise.all(faqs.map(async(f:any,i:number)=>({id:await stableId(`${post.id}:qa:${i}`),question:f.name,answer:f.acceptedAnswer.text,slug:`${post.slug}-faq-${i+1}`,status:'draft',group_id:cluster.id,source_blog_id:post.id,language:'en',hreflang:'en'})));
+    if(!existing.length || existing.every((x:any)=>rows.some(y=>y.id===x.id))) await checked(db.from('qa_articles').upsert(rows,{onConflict:'id',ignoreDuplicates:true}));
+  }
+}
+async function finalizeLinks(db:any,cluster:any,plan:any[]) {
+  const posts=await checked(db.from('blog_posts').select('id,title,slug,funnel_stage,featured_image_url').eq('group_id',cluster.id));
+  if(posts.length!==6 || plan.some(x=>!posts.some((p:any)=>p.id===x.postId && p.featured_image_url))) throw new Error('Six saved articles and hosted images required');
+  const bofu=posts.find((x:any)=>x.id===plan[5].postId); const mofu=posts.find((x:any)=>x.id===plan[3].postId);
+  if(!bofu||!mofu) throw new Error('Planned funnel articles missing');
+  const pairs:any[]=[];
+  for(const p of posts) if(p.id!==bofu.id) pairs.push([p,bofu],[bofu,p]);
+  for(const p of posts.filter((x:any)=>x.funnel_stage==='TOFU')) pairs.push([p,mofu]);
+  const existing=await checked(db.from('internal_links').select('source_post_id,target_post_id').in('source_post_id',posts.map((p:any)=>p.id)).eq('link_type','cluster'));
+  for(const [a,b] of pairs) if(!existing.some((x:any)=>x.source_post_id===a.id&&x.target_post_id===b.id)) await checked(db.from('internal_links').upsert({id:await stableId(`cluster-link:${a.id}:${b.id}`),source_post_id:a.id,target_post_id:b.id,target_url:`/blog/${b.slug}`,anchor_text:b.title,link_type:'cluster',funnel_direction:`${a.funnel_stage}->${b.funnel_stage}`,is_valid:true},{onConflict:'id',ignoreDuplicates:true}));
+}
+async function runBatch(db:any,key:string,cluster:any,token:string,autoContinue:boolean) {
+  const progress:any={...(cluster.progress||{})};
+  try {
+    const settings=await checked(db.from('site_settings').select('*').limit(1).single());
+    const master=[settings.master_prompt,settings.brand_voice,settings.eeat_authority_block,settings.anti_hallucination_rules].filter(Boolean).join('\n\n');
+    if(!progress._plan) {
+      const saved=await checked(db.from('blog_posts').select('id,title').eq('group_id',cluster.id).order('created_at'));
+      if(saved.length>6) throw new Error('More than six legacy articles: manual reconciliation required');
+      const other=await checked(db.from('blog_posts').select('title').neq('group_id',cluster.id).limit(500));
+      const plan=await planCluster(key,master,{...cluster,resumeTitles:saved.map((p:any)=>p.title)},other.map((p:any)=>p.title));
+      progress._plan=await Promise.all(plan.map(async(a:any,i:number)=>({...a,question:saved[i]?.title||a.question,postId:saved[i]?.id||await stableId(`${cluster.id}:article:${i+1}`)})));
+      progress._version=2;
+      for(let i=0;i<saved.length;i++) progress[`article_${i+1}`]='complete';
+      delete progress.failure_reason;
+    } else {
+      const plan=progress._plan; cluster.progress=progress;
+      // Trust durable rows, not a stale progress badge.
+      const saved=await checked(db.from('blog_posts').select('id,featured_image_url').eq('group_id',cluster.id));
+      const next=plan.findIndex((s:any)=>!saved.some((p:any)=>p.id===s.postId&&p.featured_image_url) || progress[`article_${plan.indexOf(s)+1}`]!=='complete');
+      if(next>=0) {
+        const slot=plan[next]; progress[`article_${next+1}`]='generating';
+        await saveProgress(db,cluster,token,progress,'generating');
+        if(!saved.some((p:any)=>p.id===slot.postId)) await generatePost(db,key,cluster,master,slot,next+1);
+        await finishAssets(db,key,cluster,slot);
+        progress[`article_${next+1}`]='complete';
+      }
+    }
+    const complete=progress._plan.every((_:any,i:number)=>progress[`article_${i+1}`]==='complete');
+    if(complete) await finalizeLinks(db,cluster,progress._plan);
+    progress._worker={token,lease_until:new Date(0).toISOString()}; delete progress._error;
+    await saveProgress(db,cluster,token,progress,complete?'complete':'generating');
+    if(!complete&&autoContinue) {
+      const r=await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/generate-cluster`,{method:'POST',signal:AbortSignal.timeout(10000),headers:{Authorization:`Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,'Content-Type':'application/json'},body:JSON.stringify({clusterId:cluster.id})});
+      if(!r.ok) throw new Error(`Continuation HTTP ${r.status}`);
+    }
+  } catch(e) {
+    progress._error=e instanceof Error?e.message:'Generation failed';
+    for(let i=1;i<=6;i++) if(progress[`article_${i}`]==='generating') progress[`article_${i}`]='error';
+    progress._worker={token,lease_until:new Date(0).toISOString()};
+    // Existing dashboard exposes Generate on draft: it now safely RESUMES saved work.
+    await saveProgress(db,cluster,token,progress,'draft');
+    console.error('Cluster paused safely:',progress._error);
+  }
+}
+serve(async(req)=>{
+  if(req.method==='OPTIONS')return new Response(null,{headers:corsHeaders});
+  const json=(body:any,status=200)=>new Response(JSON.stringify(body),{status,headers:{...corsHeaders,'Content-Type':'application/json'}});
+  try {
+    const {clusterId,autoContinue=true}=await req.json();
+    if(typeof clusterId!=='string'||!/^[0-9a-f-]{36}$/i.test(clusterId)) return json({error:'Valid clusterId required'},400);
+    const key=Deno.env.get('GEMINI_API_KEY'); if(!key)throw new Error('GEMINI_API_KEY not configured');
+    const db=createClient(Deno.env.get('SUPABASE_URL')||'',Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'');
+    const token=crypto.randomUUID();
+    const cluster=await checked(db.rpc('claim_cluster_generation',{p_cluster_id:clusterId,p_token:token}));
+    if(!cluster)return json({success:true,status:'already_running'},202);
+    EdgeRuntime.waitUntil(runBatch(db,key,cluster,token,autoContinue!==false));
+    return json({success:true,status:'queued',clusterId},202);
+  } catch(e) {console.error('Cluster request failed');return json({error:e instanceof Error?e.message:'Request failed'},500);}
 });
 
 // ---- Cluster planning (2026-12-06, Zel; ported from drromulusmba commit 7b0f4d6) ----
@@ -376,12 +238,13 @@ const normTitle = (s: string) => String(s || '').toLowerCase().replace(/[^a-z0-9
 // deno-lint-ignore no-explicit-any
 async function planCluster(apiKey: string, masterPrompt: string, cluster: any, existingTitles: string[]): Promise<Assignment[]> {
   const sys = `${masterPrompt}\n\nYou are planning a content cluster for anamechimarketing.com. Never use the word "free". No dashes and no contractions.`;
-  const user = `Topic: ${cluster.topic}\nAudience: ${cluster.target_audience || 'service-based business owners'}\nPrimary keyword: ${cluster.primary_keyword}\n\nPlan 6 articles. Article 1 is the PILLAR: the broad question a business owner asks about this topic. Articles 2 to 6 each answer ONE different, specific follow-up question a business owner actually asks. Rules:\n- Every question must be clearly different in intent from every other one. No two articles may be rewrites of the same question or the same keyword.\n- Do not repeat or closely rephrase any of these existing page titles: ${existingTitles.slice(0, 80).join(' | ') || 'none'}\n- Articles 2 and 3 are awareness, 4 and 5 are comparison, 6 helps a reader decide on a next step.`;
+  const user = `Existing articles to preserve EXACTLY as the first questions, in order: ${JSON.stringify(cluster.resumeTitles || [])}. Plan only distinct remaining questions after those fixed slots. Do not replace or re-answer their topics.\nTopic: ${cluster.topic}\nAudience: ${cluster.target_audience || 'service-based business owners'}\nPrimary keyword: ${cluster.primary_keyword}\n\nPlan 6 articles. Article 1 is the PILLAR: the broad question a business owner asks about this topic. Articles 2 to 6 each answer ONE different, specific follow-up question a business owner actually asks. Rules:\n- Every question must be clearly different in intent from every other one. No two articles may be rewrites of the same question or the same keyword.\n- Do not repeat or closely rephrase any of these existing page titles: ${existingTitles.slice(0, 80).join(' | ') || 'none'}\n- Articles 2 and 3 are awareness, 4 and 5 are comparison, 6 helps a reader decide on a next step.`;
   const existing = new Set(existingTitles.map(normTitle));
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
         method: 'POST',
+        signal: AbortSignal.timeout(25000),
         headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: 'gemini-3.6-flash',
