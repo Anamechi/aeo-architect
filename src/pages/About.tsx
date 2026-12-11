@@ -4,6 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Award, BookOpen, Target, Users } from "lucide-react";
 import { generateOrganizationSchema, generateSpeakableSchema, generatePersonSchema } from "@/utils/schemas";
+import portrait from "@/assets/dr-deanna-romulus-portrait.webp";
+import portraitSmall from "@/assets/dr-deanna-romulus-portrait-small.webp";
 const About = () => {
   const breadcrumbsSchema = {
     "@context": "https://schema.org",
@@ -65,14 +67,25 @@ const About = () => {
         {/* Founder Section */}
         <Card className="mb-16 border-border">
           <CardContent className="p-8 md:p-12">
-            <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
-              <div>
-                <h2 className="mb-4 text-3xl font-bold text-foreground">
+            <div className="grid items-start gap-x-8 gap-y-6 md:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.25fr)_minmax(0,0.95fr)] lg:gap-x-10">
+              <header className="md:col-start-2 md:row-start-1">
+                <h2 className="mb-2 text-3xl font-bold text-foreground">
                   Meet Dr. Deanna Romulus
                 </h2>
-                <p className="mb-4 text-lg text-foreground">
+                <p className="text-lg text-foreground">
                   Founder, ANAMECHI Marketing
                 </p>
+              </header>
+              <img
+                src={portrait}
+                srcSet={portraitSmall + " 400w, " + portrait + " 800w"}
+                sizes="(min-width: 1280px) 352px, (min-width: 1024px) 284px, (min-width: 768px) 320px, 384px"
+                width={800}
+                height={1000}
+                alt="Dr. Deanna Romulus in a magenta blazer"
+                className="h-auto w-full max-w-sm justify-self-center rounded-lg border border-border md:col-start-1 md:row-start-1 md:row-span-2"
+              />
+              <div className="founder-bio md:col-start-2 md:row-start-2">
                 <p className="mb-4 text-muted-foreground">
                   Dr. Deanna Romulus founded ANAMECHI Marketing after recognizing the seismic shift in how people discover experts and services. With the rise of ChatGPT, Gemini, Perplexity, and other AI models, traditional SEO was no longer enough.
                 </p>
@@ -83,7 +96,7 @@ const About = () => {
                   Today, ANAMECHI Marketing serves consultants, coaches, and service businesses worldwide, building the structured authority that earns AI citations and a durable online presence.
                 </p>
               </div>
-              <div className="space-y-4">
+              <div className="grid gap-4 md:col-span-2 md:grid-cols-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:row-span-2 lg:grid-cols-1">
                 <div className="rounded-lg bg-gradient-primary p-6 text-primary-foreground">
                   <h3 className="mb-2 text-xl font-semibold">Credentials & Experience</h3>
                   <ul className="space-y-2 text-sm">
@@ -97,9 +110,9 @@ const About = () => {
                 <div className="rounded-lg bg-accent/10 p-6 border border-accent/20">
                   <h3 className="mb-2 text-xl font-semibold text-foreground">Connect</h3>
                   <ul className="space-y-2 text-sm text-muted-foreground">
-                    <li>• <a href="https://www.linkedin.com/in/deannaromulus" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">LinkedIn Profile</a></li>
-                    <li>• <a href="https://x.com/anamechi" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Twitter/X</a></li>
-                    <li>• <a href="https://www.youtube.com/@ANAMECHI" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">YouTube Channel</a></li>
+                    <li>• <a href="https://www.linkedin.com/in/deannaromulusmba/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Dr. Deanna on LinkedIn</a></li>
+                    <li>• <a href="https://x.com/DrRomulusMBA" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Dr. Deanna on X</a></li>
+                    <li>• <a href="https://www.youtube.com/@ANAMECHIMarketing" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">ANAMECHI Marketing on YouTube</a></li>
                   </ul>
                 </div>
               </div>
